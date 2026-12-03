@@ -124,9 +124,11 @@ function tbt_fc_fill_cards( array $items, $context = '' ) {
  *
  * @param string $text     Up to 2000 characters.
  * @param string $voice_id ElevenLabs voice ID ([A-Za-z0-9]{10,40}).
+ * @param string $slot     AI Keys audio slot whose key pays (2.7.0). Lesson
+ *                         Builder's dialogue audio counts as Flashcards.
  * @return string|WP_Error MP3 bytes.
  */
-function tbt_fc_tts_mp3( $text, $voice_id ) {
+function tbt_fc_tts_mp3( $text, $voice_id, $slot = 'flashcards' ) {
     $forbidden = tbt_fc_api_forbidden();
     if ( $forbidden ) {
         return $forbidden;
@@ -150,7 +152,7 @@ function tbt_fc_tts_mp3( $text, $voice_id ) {
         return new WP_Error( 'tbt_fc_invalid_voice', __( 'The voice ID is not valid.', 'tbt-flashcards' ), array( 'status' => 400 ) );
     }
 
-    $api_key = get_option( 'tbt_fc_elevenlabs_api_key', '' );
+    $api_key = tbt_fc_elevenlabs_key( $slot );
     if ( empty( $api_key ) ) {
         return new WP_Error( 'tbt_fc_missing_api_key', __( 'The ElevenLabs API key could not be found. Ask the site administrator to add it.', 'tbt-flashcards' ), array( 'status' => 503 ) );
     }
@@ -181,12 +183,14 @@ function tbt_fc_tts_mp3( $text, $voice_id ) {
 
     // Error data carries the HTTP status only: never the key or the request.
     if ( is_wp_error( $response ) ) {
+        tbt_fc_log_tts( $slot, $text, false, 0 );
         return new WP_Error( 'tbt_fc_tts_failed', __( 'The server could not reach ElevenLabs. Try again in a moment.', 'tbt-flashcards' ), array( 'status' => 0 ) );
     }
 
     $code = (int) wp_remote_retrieve_response_code( $response );
     $type = strtolower( (string) wp_remote_retrieve_header( $response, 'content-type' ) );
     $body = (string) wp_remote_retrieve_body( $response );
+    tbt_fc_log_tts( $slot, $text, 200 === $code && 0 === strpos( $type, 'audio/' ) && '' !== $body, $code );
 
     if ( 200 !== $code || 0 !== strpos( $type, 'audio/' ) || '' === $body ) {
         return new WP_Error(

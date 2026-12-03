@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TBT Flashcards
  * Description: Interactive flashcard widget for The Blue Tree English lessons.
- * Version: 2.6.0
+ * Version: 2.7.0
  * Author: Mariusz Mirecki
  * Text Domain: tbt-flashcards
  */
@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'TBT_FC_VERSION', '2.6.0' );
+define( 'TBT_FC_VERSION', '2.7.0' );
 define( 'TBT_FC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'TBT_FC_URL', plugin_dir_url( __FILE__ ) );
 
@@ -225,6 +225,17 @@ function tbt_fc_render_settings_page() {
     ?>
     <div class="wrap">
         <h1><?php esc_html_e( 'TBT Flashcards', 'tbt-flashcards' ); ?></h1>
+        <?php if ( class_exists( 'TBT_AI' ) && '' !== TBT_AI::audio_key( 'flashcards' ) ) : ?>
+            <div class="notice notice-info inline"><p>
+                <?php
+                printf(
+                    /* translators: %s: link to TBT → AI Keys */
+                    esc_html__( 'Read-aloud uses the ElevenLabs keys from %s. The key below is only a fallback.', 'tbt-flashcards' ),
+                    '<a href="' . esc_url( admin_url( 'admin.php?page=tbt-hub-ai-keys' ) ) . '">TBT → AI Keys</a>'
+                );
+                ?>
+            </p></div>
+        <?php endif; ?>
         <?php if ( $purge_notice ) : ?>
             <div class="notice notice-success is-dismissible"><p><?php echo esc_html( $purge_notice ); ?></p></div>
         <?php endif; ?>
@@ -330,6 +341,55 @@ function tbt_fc_send_audio_response( $body, $cache_status ) {
 }
 
 /**
+ * The ElevenLabs key for a tool (2.7.0).
+ *
+ * TBT → AI Keys (TBT Hub 1.7.0+) first: that tool's own audio key, then the
+ * Flashcards audio key there; otherwise the key saved on this settings page.
+ * Translation Drill and TBT Dictionary play their audio through this plugin's
+ * proxy, so each gets its own key and its own line in AI Keys → Spend.
+ *
+ * @param string $slot 'flashcards', 'drill' or 'dictionary'.
+ * @return string
+ */
+function tbt_fc_elevenlabs_key( $slot = 'flashcards' ) {
+    if ( class_exists( 'TBT_AI' ) ) {
+        $key = TBT_AI::audio_key( $slot );
+        if ( '' === $key && 'flashcards' !== $slot ) {
+            $key = TBT_AI::audio_key( 'flashcards' );
+        }
+        if ( '' !== $key ) {
+            return $key;
+        }
+    }
+    return (string) get_option( 'tbt_fc_elevenlabs_api_key', '' );
+}
+
+/**
+ * Whether read-aloud can work at all. Translation Drill and TBT Dictionary
+ * ask this before offering their Listen buttons (2.7.0).
+ *
+ * @return bool
+ */
+function tbt_fc_tts_ready() {
+    return '' !== tbt_fc_elevenlabs_key( 'flashcards' );
+}
+
+/**
+ * Record one ElevenLabs call (characters sent) in AI Keys → Spend. A no-op
+ * without TBT Hub 1.7.0+. Cache hits cost nothing and are not logged.
+ *
+ * @param string $slot  Audio slot.
+ * @param string $text  The text sent.
+ * @param bool   $ok    Whether ElevenLabs returned audio.
+ * @param int    $code  HTTP status.
+ */
+function tbt_fc_log_tts( $slot, $text, $ok, $code ) {
+    if ( class_exists( 'TBT_AI' ) ) {
+        TBT_AI::log_audio( $slot, mb_strlen( (string) $text, 'UTF-8' ), (bool) $ok, (int) $code, $ok ? '' : 'ElevenLabs HTTP ' . (int) $code );
+    }
+}
+
+/**
  * AJAX proxy: receive text from the browser, call ElevenLabs, return MP3.
  * Caches every unique phrase on disk so each one is generated only once.
  */
@@ -352,8 +412,15 @@ function tbt_fc_tts_proxy() {
         wp_send_json( array( 'error' => 'Text too long (max 400 characters)' ), 400 );
     }
 
+    // Which tool is asking: only decides whose key pays and which Spend line
+    // counts it (2.7.0). Anything unexpected counts as Flashcards.
+    $slot = isset( $_POST['tool'] ) ? sanitize_key( wp_unslash( $_POST['tool'] ) ) : 'flashcards';
+    if ( ! in_array( $slot, array( 'flashcards', 'drill', 'dictionary' ), true ) ) {
+        $slot = 'flashcards';
+    }
+
     // API key must be configured.
-    $api_key = get_option( 'tbt_fc_elevenlabs_api_key', '' );
+    $api_key = tbt_fc_elevenlabs_key( $slot );
     if ( empty( $api_key ) ) {
         wp_send_json( array( 'error' => 'TTS not configured' ), 503 );
     }
@@ -401,6 +468,7 @@ function tbt_fc_tts_proxy() {
     );
 
     if ( is_wp_error( $response ) ) {
+        tbt_fc_log_tts( $slot, $text, false, 0 );
         wp_send_json(
             array( 'error' => 'Upstream request failed: ' . $response->get_error_message() ),
             502
@@ -409,6 +477,7 @@ function tbt_fc_tts_proxy() {
 
     $code = (int) wp_remote_retrieve_response_code( $response );
     $body = wp_remote_retrieve_body( $response );
+    tbt_fc_log_tts( $slot, $text, 200 === $code && '' !== $body, $code );
 
     if ( 200 !== $code || '' === $body ) {
         wp_send_json(

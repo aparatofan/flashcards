@@ -1,5 +1,16 @@
 # Changelog — TBT Flashcards
 
+## 2.7.0 — 3 Dec 2026
+
+ElevenLabs keys from **TBT → AI Keys** (TBT Hub 1.7.0), one per tool.
+
+- `tbt_fc_elevenlabs_key( $slot )`: that tool's audio key in AI Keys, else the Flashcards audio key there, else the key on this settings page.
+- The read-aloud proxy (`tbt_fc_tts`) takes an optional `tool` (`drill` or `dictionary`; anything else = Flashcards), so Translation Drill and TBT Dictionary audio is paid by their own keys and counted on their own Spend lines.
+- Every ElevenLabs call (proxy and `tbt_fc_tts_mp3()`) is logged with its character count in AI Keys → Spend. Cache hits cost nothing and are not logged.
+- `tbt_fc_tts_mp3()` takes an optional `$slot` (default Flashcards); Lesson Builder's dialogue audio counts as Flashcards.
+- New `tbt_fc_tts_ready()` for Drill and Dictionary to check before showing Listen.
+- Voice, model, language, voice settings and the audio cache are unchanged.
+
 ## 2.6.0 — 3 Dec 2026
 
 AI generation uses **TBT → AI Keys** (TBT Hub 1.7.0) when the Flashcards row there has a key.
