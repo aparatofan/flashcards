@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TBT Flashcards
  * Description: Interactive flashcard widget for The Blue Tree English lessons.
- * Version: 2.5.0
+ * Version: 2.6.0
  * Author: Mariusz Mirecki
  * Text Domain: tbt-flashcards
  */
@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'TBT_FC_VERSION', '2.5.0' );
+define( 'TBT_FC_VERSION', '2.6.0' );
 define( 'TBT_FC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'TBT_FC_URL', plugin_dir_url( __FILE__ ) );
 
@@ -256,7 +256,9 @@ function tbt_fc_render_settings_page() {
         <h2><?php esc_html_e( 'AI card generation', 'tbt-flashcards' ); ?></h2>
         <p>
             <?php
-            if ( '' !== tbt_fc_openai_api_key() ) {
+            if ( tbt_fc_uses_hub() ) {
+                esc_html_e( 'Using the key and model from TBT → AI Keys.', 'tbt-flashcards' );
+            } elseif ( '' !== tbt_fc_openai_api_key() ) {
                 esc_html_e( 'OpenAI API key detected', 'tbt-flashcards' );
             } else {
                 esc_html_e( 'OpenAI API key not detected', 'tbt-flashcards' );
