@@ -35,6 +35,16 @@ function tbt_fc_openai_api_key() {
 }
 
 /**
+ * Whether TBT → AI Keys (TBT Hub 1.7.0+) holds a key for Flashcards. When it
+ * does, AI generation goes through Hub; otherwise the old path (2.6.0).
+ *
+ * @return bool
+ */
+function tbt_fc_uses_hub() {
+    return class_exists( 'TBT_AI' ) && TBT_AI::has_key( 'flashcards' );
+}
+
+/**
  * The model used for generation.
  *
  * @return string
@@ -175,6 +185,37 @@ function tbt_fc_generate( array $items, $context = '' ) {
  * @return string|WP_Error
  */
 function tbt_fc_openai_json_request( $developer, $user, $name, array $schema ) {
+    // TBT Hub 1.7.0+ with a key in the Flashcards row of TBT → AI Keys:
+    // Flashcards' own key and model, the same prompts and strict schema,
+    // low reasoning effort, the Anthropic backup and the spend log (2.6.0).
+    if ( tbt_fc_uses_hub() ) {
+        $timeout = absint( apply_filters( 'tbt_fc_openai_timeout', 90 ) );
+        $result  = TBT_AI::text(
+            'flashcards',
+            array(
+                'system'        => $developer,
+                'user'          => $user,
+                'max_tokens'    => 16000,
+                'json_schema'   => array(
+                    'name'   => $name,
+                    'schema' => $schema,
+                ),
+                'timeout'       => max( 150, $timeout ),
+                'reasoning'     => 'low',
+                'default_model' => tbt_fc_openai_model(),
+            )
+        );
+        if ( is_wp_error( $result ) ) {
+            $message = __( 'The AI could not generate the cards. Try again.', 'tbt-flashcards' );
+            // Administrators see the real reason (timeout, model, key…).
+            if ( current_user_can( 'manage_options' ) ) {
+                $message .= ' (' . sanitize_text_field( $result->get_error_message() ) . ')';
+            }
+            return new WP_Error( 'tbt_fc_openai_error', $message, array( 'status' => 502 ) );
+        }
+        return (string) $result['text'];
+    }
+
     $api_key = tbt_fc_openai_api_key();
     if ( '' === $api_key ) {
         return new WP_Error( 'tbt_fc_missing_api_key', __( 'The OpenAI API key could not be found. Ask the site administrator to add it.', 'tbt-flashcards' ), array( 'status' => 500 ) );

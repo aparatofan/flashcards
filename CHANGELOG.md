@@ -1,5 +1,14 @@
 # Changelog — TBT Flashcards
 
+## 2.6.0 — 3 Dec 2026
+
+AI generation uses **TBT → AI Keys** (TBT Hub 1.7.0) when the Flashcards row there has a key.
+
+- `tbt_fc_openai_json_request()` — card generation and the glossary translation — goes through `TBT_AI::text( 'flashcards', … )`: Flashcards' own key and model, the same prompts and strict schema, low reasoning effort, at least 150 s, the Anthropic backup when OpenAI fails, and every call in AI Keys → Spend.
+- Administrators see the real reason after a failed generation. The settings page says when AI Keys is in charge.
+- Without Hub, or with no Flashcards key there, nothing changes: the wp-config constants (own, else Matching Games', else `OPENAI_API_KEY`) and the Responses API path run as before.
+- ElevenLabs audio is unchanged in this release.
+
 ## 2.5.0 — 25 Nov 2026
 
 Card style v2: white table, light blue front, TBT blue back everywhere, phone card 8% smaller with the stack, smaller back text and long-text fit, labelled Back / Next. Spec: `docs/SPEC-2.5.0.md`.
